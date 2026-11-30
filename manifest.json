@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.2.0.0",
+        "changelog": "### Added\n- A new option for when time runs out, now the default for new installs: what is playing finishes if it ends within the grace limit, and anything longer, like a film, stops right away\n### Changed\n- The server log says which video was allowed to finish when time ran out, and why playback was stopped or refused",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://code.hosaka.cc/hosaka/jellyfin-plugin-timeisup/releases/download/v0.2.0/time-is-up_0.2.0.0.zip",
+        "checksum": "02aeeac2e4a6aa103e677f26839244bf",
+        "timestamp": "2026-11-30T14:52:13Z"
+      },
+      {
         "version": "0.1.0.0",
         "changelog": "### Added\n- Daily screen time limits per user, set for each day of the week. Only playing video counts, not pauses or music\n- When time runs out, playback stops right away or the current video finishes, optionally up to a grace limit. New playback is refused until the next day\n- Messages on the playing device: a warning before time runs out, a heads-up when the current video is the last one, and the time left when playback starts\n- Extra time for today (+10, +15, +30 or no limit) and a status overview of every limited user on the settings page\n- Activity log entries when time runs out and when extra time is added or removed",
         "targetAbi": "12.4.0.0",
