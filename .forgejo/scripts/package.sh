@@ -5,8 +5,9 @@
 # Writes to <out dir>:
 #   <slug>_<version>.zip  the files listed under artifacts in build.yaml, plus
 #                         a meta.json describing the plugin
-#   release-notes.md      .changes/<tag>.md without its heading: the release
-#                         body and the changelog Jellyfin shows
+#   release-notes.md      .changes/<tag>.md without its heading: the changelog
+#                         Jellyfin shows (publish-release.sh makes the same
+#                         text the release body)
 # and adds an entry to manifest.json that points at the zip's release download
 # URL, with the zip's MD5 that Jellyfin checks before installing it.
 #

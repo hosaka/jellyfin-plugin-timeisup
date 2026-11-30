@@ -1,28 +1,85 @@
 #!/bin/sh
-# Publishes the Forgejo release for <tag>: the release notes package.sh wrote
-# as the body, and the zips in <dist dir> attached. manifest.json already points
-# at these attachments, so Jellyfin can install the version once this is done.
-# Also runs locally to retry a release that failed after the tag was pushed.
+# Publishes the release for <tag> on one forge: that version's notes as the
+# body and the zips in <dist dir> attached. release.yml calls it for Forgejo,
+# where manifest.json points at the attachments, and then for the GitHub
+# mirror, so both ship the identical zip. It also runs locally to retry a
+# failed publish or backfill the mirror for an old tag: put that tag's zip in
+# a directory of its own and pass that.
 #
-# Usage: TOKEN=... publish-release.sh <tag> <dist dir>
+# Usage: TOKEN=... publish-release.sh forgejo|github <tag> <dist dir>
+#
+# Without a TOKEN the mirror warns and skips. Forgejo fails.
 set -eu
 
-tag="${1:?usage: $0 <tag> <dist dir>}"
-dist="${2:?missing dist dir}"
+forge="${1:?usage: $0 forgejo|github <tag> <dist dir>}"
+tag="${2:?missing tag}"
+dist="${3:?missing dist dir}"
 TOKEN="${TOKEN:-}"
-api="${GITHUB_SERVER_URL:-https://code.hosaka.cc}/api/v1/repos/${GITHUB_REPOSITORY:-hosaka/jellyfin-plugin-timeisup}"
+repo=hosaka/jellyfin-plugin-timeisup
+
+case "$forge" in
+forgejo)
+  name=Forgejo
+  repo="${GITHUB_REPOSITORY:-$repo}"
+  api="${GITHUB_SERVER_URL:-https://code.hosaka.cc}/api/v1/repos/$repo"
+  # The tag lives here already: the release job pushed it.
+  git_url=""
+  ;;
+github)
+  name=GitHub
+  api="https://api.github.com/repos/$repo"
+  git_url="https://x-access-token:$TOKEN@github.com/$repo.git"
+  ;;
+*)
+  echo "Unknown forge: $forge" >&2
+  exit 1
+  ;;
+esac
 
 if [ -z "$TOKEN" ]; then
-  echo "No token to publish $tag with" >&2
-  exit 1
+  if [ "$forge" = forgejo ]; then
+    echo "No token for $name" >&2
+    exit 1
+  fi
+  echo "::warning::No token for $name; not publishing $tag there."
+  exit 0
 fi
 
 call() {
-  curl -sS --fail-with-body --header "Authorization: token $TOKEN" "$@"
+  if [ "$forge" = github ]; then
+    curl -sS --fail-with-body \
+      --header "Authorization: Bearer $TOKEN" \
+      --header "Accept: application/vnd.github+json" \
+      --header "X-GitHub-Api-Version: 2022-11-28" \
+      "$@"
+  else
+    curl -sS --fail-with-body --header "Authorization: token $TOKEN" "$@"
+  fi
 }
 
-payload=$(jq -n --arg tag "$tag" --arg name "$(yq '.name' build.yaml) $tag" --rawfile body "$dist/release-notes.md" \
-  '{tag_name: $tag, name: $name, body: $body}')
+notes=".changes/$tag.md"
+if [ ! -f "$notes" ]; then
+  echo "No release notes $notes for $tag" >&2
+  exit 1
+fi
+payload=$(sed '1{/^## /d}' "$notes" | jq -Rs --arg tag "$tag" --arg name "$(yq '.name' build.yaml) $tag" \
+  '{tag_name: $tag, name: $name, body: .}')
+
+# The push mirror may not have synced the tag yet, and a release cannot point
+# at a tag the forge does not have.
+if [ -n "$git_url" ]; then
+  local_commit=$(git rev-parse "$tag^{commit}")
+  remote_commit=$(git ls-remote "$git_url" "refs/tags/$tag^{}" | cut -f1)
+  if [ -z "$remote_commit" ]; then
+    # A shallow checkout cannot push history the mirror has not seen yet.
+    git fetch --quiet --unshallow origin 2>/dev/null || true
+    git push --quiet "$git_url" "refs/tags/$tag"
+    echo "Pushed $tag to $name"
+  elif [ "$remote_commit" != "$local_commit" ]; then
+    echo "$tag on $name is $remote_commit, here it is $local_commit" >&2
+    exit 1
+  fi
+fi
 
 # Not piped straight into jq: the pipeline's status would be jq's, so a failed
 # call would carry on with id "null". The forge's error body is printed instead.
@@ -34,15 +91,25 @@ release=$(call --request POST \
   exit 1
 }
 id=$(printf '%s' "$release" | jq -r .id)
-echo "Created release $id for $tag"
+echo "Created $name release $id for $tag"
 
 for zip in "$dist"/*.zip; do
   asset=$(basename "$zip")
-  upload=$(call --request POST \
-    --form "attachment=@$zip" \
-    "$api/releases/$id/assets?name=$asset") || {
-    echo "$upload" >&2
-    exit 1
-  }
-  echo "Attached $asset"
+  if [ "$forge" = github ]; then
+    upload=$(call --request POST \
+      --header "Content-Type: application/zip" \
+      --data-binary "@$zip" \
+      "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$asset") || {
+      echo "$upload" >&2
+      exit 1
+    }
+  else
+    upload=$(call --request POST \
+      --form "attachment=@$zip" \
+      "$api/releases/$id/assets?name=$asset") || {
+      echo "$upload" >&2
+      exit 1
+    }
+  fi
+  echo "Attached $asset on $name"
 done

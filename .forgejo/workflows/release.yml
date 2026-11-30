@@ -18,7 +18,7 @@ jobs:
   release:
     runs-on: linux-amd64
     timeout-minutes: 30
-    if: forgejo.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     container:
       image: docker.io/library/node:24-bookworm@sha256:6b33b0be1647d1a577f9cebb6c8fc2587cc02c98c9956af8d0289df1791a3d10
     env:
@@ -93,6 +93,7 @@ jobs:
       - name: Commit and tag
         env:
           TAG: ${{ steps.next.outputs.tag }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           set -eu
           git config user.name "timeisup[bot]"
@@ -101,9 +102,14 @@ jobs:
           git commit -m "chore(release): $TAG"
           git tag -a "$TAG" -m "Time Is Up $TAG"
           # Atomic, so a rejected tag cannot leave the branch bumped without one.
-          git push --atomic origin "HEAD:${{ forgejo.ref_name }}" "$TAG"
+          git push --atomic origin "HEAD:$BRANCH" "$TAG"
 
       - name: Publish the Forgejo release
         env:
           TOKEN: ${{ secrets.FORGEJO_TOKEN }}
-        run: sh .forgejo/scripts/publish-release.sh "${{ steps.next.outputs.tag }}" dist
+        run: sh .forgejo/scripts/publish-release.sh forgejo "${{ steps.next.outputs.tag }}" dist
+
+      - name: Publish the GitHub release
+        env:
+          TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+        run: sh .forgejo/scripts/publish-release.sh github "${{ steps.next.outputs.tag }}" dist
