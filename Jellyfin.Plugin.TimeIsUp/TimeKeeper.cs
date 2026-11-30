@@ -131,9 +131,11 @@ public sealed partial class TimeKeeper : BackgroundService
     /// </summary>
     /// <param name="userId">The user id.</param>
     /// <param name="deviceId">The device that asked to play.</param>
-    public void NotifyRefused(Guid userId, string? deviceId)
+    /// <param name="itemName">The name of the video that was refused.</param>
+    public void NotifyRefused(Guid userId, string? deviceId, string itemName)
     {
         var session = _sessionManager.Sessions.FirstOrDefault(s => s.UserId.Equals(userId) && s.DeviceId == deviceId);
+        LogRefused(itemName, session?.UserName ?? UserName(userId), session?.DeviceName ?? deviceId ?? "an unknown device");
         if (session is null)
         {
             return;
@@ -279,9 +281,7 @@ public sealed partial class TimeKeeper : BackgroundService
 
     private static string Format(string template, string userName, double remainingSeconds)
     {
-        var minutes = (int)Math.Ceiling(Math.Max(0, remainingSeconds) / 60);
-        var text = minutes == 1 ? "1 minute" : string.Create(CultureInfo.InvariantCulture, $"{minutes} minutes");
-        return MinutesPlaceholder().Replace(template, text).Replace("{username}", userName, StringComparison.Ordinal);
+        return MinutesPlaceholder().Replace(template, Minutes(Math.Max(0, remainingSeconds))).Replace("{username}", userName, StringComparison.Ordinal);
     }
 
     // {minutes} becomes "1 minute" or "5 minutes"; a unit written after it is absorbed, so "{minutes} minutes" works too.
@@ -399,39 +399,74 @@ public sealed partial class TimeKeeper : BackgroundService
             logs.Add(new LogEntry($"Time is up for {UserName(limit.UserId)}", limit.UserId));
         }
 
+        var grace = config.GraceMinutes * 60;
+        var graceApplies = config.TimeUpBehavior is TimeUpBehavior.FinishWithGrace or TimeUpBehavior.FinishIfWithinGrace;
         foreach (var session in playing)
         {
             var itemId = session.NowPlayingItem.Id;
             if (config.TimeUpBehavior == TimeUpBehavior.StopImmediately)
             {
-                StopWithNotice(session, config, notices);
+                StopWithNotice(session, config, notices, "time is up");
             }
             else if (day.FinishingItemId is null && !day.Finished)
             {
-                day.FinishingItemId = itemId;
-                day.GraceUsedSeconds = 0;
-                _dirty = true;
-                notices.Add(new Notice(session, config.FinishingMessage, false));
+                var left = RuntimeLeft(session);
+                if (config.TimeUpBehavior == TimeUpBehavior.FinishIfWithinGrace && !(left <= grace))
+                {
+                    // Too long to finish within the grace limit (a film, say): stop it now.
+                    day.Finished = true;
+                    _dirty = true;
+                    var why = left is null
+                        ? $"time is up and how long {Title(session)} runs is unknown"
+                        : $"time is up and {Title(session)} has {Minutes(left.Value)} left, more than the grace limit";
+                    StopWithNotice(session, config, notices, why);
+                }
+                else
+                {
+                    day.FinishingItemId = itemId;
+                    day.GraceUsedSeconds = 0;
+                    _dirty = true;
+                    LogFinishing(session.UserName, Title(session), left is null ? "unknown" : Minutes(left.Value));
+                    notices.Add(new Notice(session, config.FinishingMessage, false));
+                }
             }
             else if (day.FinishingItemId != itemId)
             {
-                StopWithNotice(session, config, notices);
+                StopWithNotice(session, config, notices, $"time is up and {Title(session)} isn't the video allowed to finish");
             }
-            else if (config.TimeUpBehavior == TimeUpBehavior.FinishWithGrace && day.GraceUsedSeconds >= config.GraceMinutes * 60)
+            else if (graceApplies && day.GraceUsedSeconds >= grace)
             {
                 day.FinishingItemId = null;
                 day.Finished = true;
                 _dirty = true;
-                StopWithNotice(session, config, notices);
+                StopWithNotice(session, config, notices, "the grace limit is used up");
             }
         }
     }
 
-    private void StopWithNotice(SessionInfo session, PluginConfiguration config, List<Notice> notices)
+    private static double? RuntimeLeft(SessionInfo session)
+    {
+        var runtime = session.NowPlayingItem?.RunTimeTicks;
+        var position = session.PlayState?.PositionTicks;
+        if (runtime is not > 0 || position is null)
+        {
+            return null;
+        }
+
+        return Math.Max(0, (runtime.Value - position.Value) / (double)TimeSpan.TicksPerSecond);
+    }
+
+    private static string Minutes(double seconds)
+    {
+        var minutes = (int)Math.Ceiling(seconds / 60);
+        return minutes == 1 ? "1 minute" : string.Create(CultureInfo.InvariantCulture, $"{minutes} minutes");
+    }
+
+    private void StopWithNotice(SessionInfo session, PluginConfiguration config, List<Notice> notices, string reason)
     {
         if (ShouldNotify(session))
         {
-            notices.Add(new Notice(session, config.TimeUpMessage, true));
+            notices.Add(new Notice(session, config.TimeUpMessage, true, 0, reason));
         }
     }
 
@@ -476,7 +511,7 @@ public sealed partial class TimeKeeper : BackgroundService
             {
                 if (ShouldNotify(e.Session))
                 {
-                    notice = new Notice(e.Session, config.TimeUpMessage, true);
+                    notice = new Notice(e.Session, config.TimeUpMessage, true, 0, $"{e.Item.Name} started after time ran out");
                 }
             }
             else if (remaining > 0 && config.ShowTimeLeftOnStart)
@@ -578,7 +613,7 @@ public sealed partial class TimeKeeper : BackgroundService
         {
             if (notice.Stop)
             {
-                LogStopping(notice.Session.UserName, notice.Session.DeviceName);
+                LogStopping(notice.Session.UserName, notice.Session.DeviceName, notice.StopReason ?? "time is up");
                 await _sessionManager.SendPlaystateCommand(null, notice.Session.Id, new PlaystateRequest { Command = PlaystateCommand.Stop }, CancellationToken.None).ConfigureAwait(false);
             }
 
@@ -624,8 +659,14 @@ public sealed partial class TimeKeeper : BackgroundService
     [LoggerMessage(Level = LogLevel.Information, Message = "New day {Day}, usage reset")]
     private partial void LogNewDay(string day);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Stopping playback of {User} on {Device}")]
-    private partial void LogStopping(string user, string device);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Stopping playback of {User} on {Device}: {Reason}")]
+    private partial void LogStopping(string user, string device, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Time is up for {User}, letting {Item} finish ({Left} left)")]
+    private partial void LogFinishing(string user, string item, string left);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Refused playback of {Item} for {User} on {Device}: time is up")]
+    private partial void LogRefused(string item, string user, string device);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read the saved usage, starting from zero")]
     private partial void LogLoadFailed(Exception ex);
@@ -642,7 +683,7 @@ public sealed partial class TimeKeeper : BackgroundService
     [LoggerMessage(Level = LogLevel.Error, Message = "Updating usage failed")]
     private partial void LogTickFailed(Exception ex);
 
-    private sealed record Notice(SessionInfo Session, string Template, bool Stop, double RemainingSeconds = 0);
+    private sealed record Notice(SessionInfo Session, string Template, bool Stop, double RemainingSeconds = 0, string? StopReason = null);
 
     private sealed record LogEntry(string Name, Guid UserId);
 }

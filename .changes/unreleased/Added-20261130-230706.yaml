@@ -1,0 +1,3 @@
+kind: Added
+body: "A new option for when time runs out, now the default for new installs: what is playing finishes if it ends within the grace limit, and anything longer, like a film, stops right away"
+time: 2026-11-30T23:07:06.012811573+09:00

@@ -58,12 +58,13 @@
                             <option value="StopImmediately">Stop immediately</option>
                             <option value="FinishCurrent">Finish what's playing</option>
                             <option value="FinishWithGrace">Finish what's playing, up to a grace limit</option>
+                            <option value="FinishIfWithinGrace">Finish what's playing, stop if over a grace limit</option>
                         </select>
                     </div>
                     <div class="inputContainer" id="GraceMinutesContainer">
                         <label class="inputLabel inputLabelUnfocused" for="GraceMinutes">Grace limit (minutes)</label>
                         <input id="GraceMinutes" name="GraceMinutes" type="number" is="emby-input" min="0" max="600" />
-                        <div class="fieldDescription">Playing time allowed over the limit before it's stopped anyway.</div>
+                        <div class="fieldDescription" id="GraceMinutesHint"></div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="WarningMinutes">Warning (minutes before the end)</label>
@@ -247,8 +248,15 @@
                     return row;
                 }
 
+                const graceHints = {
+                    FinishWithGrace: 'What\'s playing can keep going for this many minutes after time runs out, then it\'s stopped.',
+                    FinishIfWithinGrace: 'What\'s playing can finish if it ends within this many minutes after time runs out, like the rest of an episode. Anything longer, like a film, is stopped right away.'
+                };
+
                 function showGrace() {
-                    $('#GraceMinutesContainer').hidden = $('#TimeUpBehavior').value !== 'FinishWithGrace';
+                    const hint = graceHints[$('#TimeUpBehavior').value];
+                    $('#GraceMinutesContainer').hidden = !hint;
+                    $('#GraceMinutesHint').textContent = hint || '';
                 }
 
                 if (!$('#ResetHour').options.length) {

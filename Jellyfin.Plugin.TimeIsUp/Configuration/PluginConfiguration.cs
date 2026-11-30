@@ -33,7 +33,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>
     /// Gets or sets what happens to the playing item when time runs out.
     /// </summary>
-    public TimeUpBehavior TimeUpBehavior { get; set; } = TimeUpBehavior.FinishWithGrace;
+    public TimeUpBehavior TimeUpBehavior { get; set; } = TimeUpBehavior.FinishIfWithinGrace;
 
     /// <summary>
     /// Gets or sets how many minutes of playing time the current item may run over the limit.

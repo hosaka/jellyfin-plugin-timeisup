@@ -12,7 +12,7 @@ Built for Jellyfin 12.4 (.NET 10).
 - **Only actual watching counts**: paused video and music don't. Watching on two devices at once counts once.
 - **New day at a set hour** in the server's local time. Usage is saved, so restarts don't reset it.
 - **Warning** a set number of minutes before time runs out.
-- **When time runs out**: stop right away, let the current video finish, or let it finish up to a grace limit (the default, 10 minutes), so a film can't run an hour over. A "Time is up after this one" message gives a heads-up.
+- **When time runs out**: stop right away, let the current video finish, let it finish up to a grace limit, or (the default) let it finish only if it ends within the grace limit (10 minutes): the rest of an episode plays out, a film stops right away. A "Time is up after this one" message gives a heads-up.
 - **New playback is refused** until the next day. The server answers "not allowed", so nothing starts playing.
 - **Time left** is shown when playback starts (optional).
 - **Extra time for today**: +10, +15, +30 or Party (no limit for the rest of the day). It expires when the new day starts.

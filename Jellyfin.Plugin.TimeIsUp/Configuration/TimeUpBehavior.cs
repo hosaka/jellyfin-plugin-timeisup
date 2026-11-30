@@ -18,5 +18,10 @@ public enum TimeUpBehavior
     /// <summary>
     /// Let the current item play to the end, up to the grace limit.
     /// </summary>
-    FinishWithGrace
+    FinishWithGrace,
+
+    /// <summary>
+    /// Let the current item play to the end if it ends within the grace limit; stop it right away otherwise.
+    /// </summary>
+    FinishIfWithinGrace
 }

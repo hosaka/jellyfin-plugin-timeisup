@@ -43,14 +43,14 @@ public class PlaybackGuard : IAsyncResultFilter
         if (context.Result is ObjectResult { Value: PlaybackInfoResponse response }
             && context.RouteData.Values.TryGetValue("itemId", out var rawItemId)
             && Guid.TryParse(rawItemId?.ToString(), out var itemId)
-            && _libraryManager.GetItemById(itemId) is { MediaType: MediaType.Video })
+            && _libraryManager.GetItemById(itemId) is { MediaType: MediaType.Video } item)
         {
             var auth = await _authorizationContext.GetAuthorizationInfo(context.HttpContext).ConfigureAwait(false);
             if (!auth.IsApiKey && !auth.UserId.Equals(Guid.Empty) && !_timeKeeper.IsPlaybackAllowed(auth.UserId, itemId))
             {
                 response.MediaSources = Array.Empty<MediaSourceInfo>();
                 response.ErrorCode = PlaybackErrorCode.NotAllowed;
-                _timeKeeper.NotifyRefused(auth.UserId, auth.DeviceId);
+                _timeKeeper.NotifyRefused(auth.UserId, auth.DeviceId, item.Name);
             }
         }
 
