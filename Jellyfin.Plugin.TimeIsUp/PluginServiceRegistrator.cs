@@ -15,6 +15,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<TimeKeeper>();
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<TimeKeeper>());
+        serviceCollection.AddSingleton<SharedDeviceGuard>();
+        serviceCollection.AddHostedService(provider => provider.GetRequiredService<SharedDeviceGuard>());
         serviceCollection.Configure<MvcOptions>(options => options.Filters.Add<PlaybackGuard>());
     }
 }

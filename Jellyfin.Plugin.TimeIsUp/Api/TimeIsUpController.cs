@@ -21,16 +21,19 @@ namespace Jellyfin.Plugin.TimeIsUp.Api;
 public class TimeIsUpController : ControllerBase
 {
     private readonly TimeKeeper _timeKeeper;
+    private readonly SharedDeviceGuard _sharedDeviceGuard;
     private readonly IAuthorizationContext _authorizationContext;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TimeIsUpController"/> class.
     /// </summary>
     /// <param name="timeKeeper">The <see cref="TimeKeeper"/>.</param>
+    /// <param name="sharedDeviceGuard">The <see cref="SharedDeviceGuard"/>.</param>
     /// <param name="authorizationContext">Instance of the <see cref="IAuthorizationContext"/> interface.</param>
-    public TimeIsUpController(TimeKeeper timeKeeper, IAuthorizationContext authorizationContext)
+    public TimeIsUpController(TimeKeeper timeKeeper, SharedDeviceGuard sharedDeviceGuard, IAuthorizationContext authorizationContext)
     {
         _timeKeeper = timeKeeper;
+        _sharedDeviceGuard = sharedDeviceGuard;
         _authorizationContext = authorizationContext;
     }
 
@@ -41,6 +44,14 @@ public class TimeIsUpController : ControllerBase
     [HttpGet("Status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<UserStatus>> GetStatus() => Ok(_timeKeeper.GetStatus());
+
+    /// <summary>
+    /// Lists the devices that can be shared: those a user with a limit is signed in on.
+    /// </summary>
+    /// <returns>One entry per device name.</returns>
+    [HttpGet("Devices")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyList<DeviceSummary>> GetDevices() => Ok(_sharedDeviceGuard.GetDevices());
 
     /// <summary>
     /// Grants extra minutes for today.

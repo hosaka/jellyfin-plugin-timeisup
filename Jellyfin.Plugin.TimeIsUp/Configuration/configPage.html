@@ -44,7 +44,7 @@
                             <input id="Enabled" name="Enabled" type="checkbox" is="emby-checkbox" />
                             <span>Enable limits</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">When off, watch time is still counted but nothing is stopped or refused.</div>
+                        <div class="fieldDescription checkboxFieldDescription">When off, watch time is still counted but nothing is stopped, refused or signed out.</div>
                     </div>
 
                     <h3 class="sectionTitle">Daily limits</h3>
@@ -80,6 +80,21 @@
                     <div class="selectContainer">
                         <label class="selectLabel" for="ResetHour">New day starts at</label>
                         <select is="emby-select" id="ResetHour" name="ResetHour" class="emby-select-withcolor emby-select"></select>
+                    </div>
+
+                    <h3 class="sectionTitle">Shared devices</h3>
+                    <p class="fieldDescription">On a shared device, everyone without a limit is signed out as soon as someone with a limit uses it, so switching to their profile there needs their password or Quick Connect. Devices are told apart by name and show up here once someone with a limit has signed in on them.</p>
+                    <div id="TimeIsUpDevices"></div>
+                    <p id="TimeIsUpNoDevices" class="fieldDescription" hidden>Nobody with a limit is signed in on any device yet.</p>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="SignOutHour">Also sign them out every day at</label>
+                        <select is="emby-select" id="SignOutHour" name="SignOutHour" class="emby-select-withcolor emby-select"></select>
+                        <div class="fieldDescription">Anyone still playing then is signed out when they stop.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SignOutIdleMinutes">Also sign them out after this many idle minutes</label>
+                        <input id="SignOutIdleMinutes" name="SignOutIdleMinutes" type="number" is="emby-input" min="0" max="1440" />
+                        <div class="fieldDescription">0 turns this off.</div>
                     </div>
 
                     <h3 class="sectionTitle">Messages</h3>
@@ -132,7 +147,7 @@
                     ['+30 min', (v) => v + 30]
                 ];
                 const textFields = ['MessageHeader', 'WarningMessage', 'FinishingMessage', 'TimeUpMessage', 'TimeLeftMessage'];
-                const numberFields = ['GraceMinutes', 'WarningMinutes', 'ResetHour'];
+                const numberFields = ['GraceMinutes', 'WarningMinutes', 'ResetHour', 'SignOutHour', 'SignOutIdleMinutes'];
                 const page = document.querySelector('#TimeIsUpConfigPage');
                 const $ = (selector) => page.querySelector(selector);
                 const norm = (id) => (id || '').replace(/-/g, '').toLowerCase();
@@ -248,6 +263,19 @@
                     return row;
                 }
 
+                function deviceRow(device, shared) {
+                    const container = el('div', 'checkboxContainer checkboxContainer-withDescription tiu-device');
+                    container.innerHTML = '<label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" /><span></span></label>';
+                    const box = container.querySelector('input');
+                    box.checked = shared;
+                    box.dataset.device = device.Name;
+                    container.querySelector('span').textContent = device.Name;
+                    const details = device.Apps.concat(device.Users.length ? ['signed in: ' + device.Users.join(', ')] : []);
+                    if (device.Users.length) details.push('last used ' + new Date(device.LastActivity).toLocaleDateString());
+                    container.append(el('div', 'fieldDescription checkboxFieldDescription', details.join(' · ') || 'Nobody is signed in'));
+                    return container;
+                }
+
                 const graceHints = {
                     FinishWithGrace: 'What\'s playing can keep going for this many minutes after time runs out, then it\'s stopped.',
                     FinishIfWithinGrace: 'What\'s playing can finish if it ends within this many minutes after time runs out, like the rest of an episode. Anything longer, like a film, is stopped right away.'
@@ -260,10 +288,15 @@
                 }
 
                 if (!$('#ResetHour').options.length) {
+                    const never = el('option', null, 'Never');
+                    never.value = -1;
+                    $('#SignOutHour').append(never);
                     for (let h = 0; h < 24; h++) {
-                        const option = el('option', null, String(h).padStart(2, '0') + ':00');
-                        option.value = h;
-                        $('#ResetHour').append(option);
+                        ['#ResetHour', '#SignOutHour'].forEach((select) => {
+                            const option = el('option', null, String(h).padStart(2, '0') + ':00');
+                            option.value = h;
+                            $(select).append(option);
+                        });
                     }
                 }
 
@@ -271,7 +304,11 @@
 
                 page.addEventListener('pageshow', () => {
                     Dashboard.showLoadingMsg();
-                    Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers()]).then(([config, users]) => {
+                    Promise.all([
+                        ApiClient.getPluginConfiguration(pluginId),
+                        ApiClient.getUsers(),
+                        ApiClient.getJSON(ApiClient.getUrl('TimeIsUp/Devices'))
+                    ]).then(([config, users, devices]) => {
                         $('#Enabled').checked = config.Enabled;
                         $('#ShowTimeLeftOnStart').checked = config.ShowTimeLeftOnStart;
                         $('#CapitalizeUserName').checked = config.CapitalizeUserName;
@@ -280,6 +317,9 @@
                         showGrace();
                         const limits = new Map(config.Users.map((u) => [norm(u.UserId), u]));
                         $('#TimeIsUpUsers').replaceChildren(...users.map((u) => userRow(u, limits.get(norm(u.Id)))));
+                        const shared = new Set(config.SharedDevices.map((d) => d.toLowerCase()));
+                        $('#TimeIsUpDevices').replaceChildren(...devices.map((d) => deviceRow(d, shared.has(d.Name.toLowerCase()))));
+                        $('#TimeIsUpNoDevices').hidden = devices.length > 0;
                         return loadStatus();
                     }).finally(() => Dashboard.hideLoadingMsg());
                     clearInterval(refreshTimer);
@@ -307,6 +347,7 @@
                                 });
                                 return { UserId: row.dataset.userId, Minutes: minutes };
                             });
+                        config.SharedDevices = [...page.querySelectorAll('.tiu-device input:checked')].map((box) => box.dataset.device);
                         return ApiClient.updatePluginConfiguration(pluginId, config);
                     }).then((result) => {
                         Dashboard.processPluginConfigurationUpdateResult(result);

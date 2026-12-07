@@ -76,6 +76,29 @@ public class PluginConfiguration : BasePluginConfiguration
     public string TimeLeftMessage { get; set; } = "{minutes} left today";
 
     /// <summary>
+    /// Gets or sets the names of the devices that users with a limit share with users without one.
+    /// </summary>
+    [SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "Serialized by Jellyfin")]
+    public string[] SharedDevices { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the hour (0-23, server local time) at which users without a limit are signed out of shared devices, -1 for never.
+    /// </summary>
+    public int SignOutHour { get; set; } = 4;
+
+    /// <summary>
+    /// Gets or sets after how many idle minutes users without a limit are signed out of shared devices, 0 to turn it off.
+    /// </summary>
+    public int SignOutIdleMinutes { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a device is shared.
+    /// </summary>
+    /// <param name="deviceName">The device name.</param>
+    /// <returns>Whether the device is in <see cref="SharedDevices"/>.</returns>
+    public bool IsShared(string? deviceName) => Array.Exists(SharedDevices, d => string.Equals(d, deviceName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// Gets the limit for a user, if they have one.
     /// </summary>
     /// <param name="userId">The user id.</param>

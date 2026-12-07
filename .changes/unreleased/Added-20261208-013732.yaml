@@ -1,0 +1,3 @@
+kind: Added
+body: 'Shared devices: on a device picked in the settings, everyone without a limit is signed out as soon as someone with a limit uses it, so switching to their profile there needs their password or Quick Connect. They can also be signed out every day at a set hour (04:00 by default) or after some idle minutes (off by default)'
+time: 2026-12-08T01:37:32.078059892+09:00

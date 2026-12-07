@@ -266,7 +266,7 @@ public sealed partial class TimeKeeper : BackgroundService
         }
     }
 
-    private static bool IsFresh(SessionInfo session) => DateTime.UtcNow - session.LastPlaybackCheckIn < _staleCheckIn;
+    internal static bool IsFresh(SessionInfo session) => DateTime.UtcNow - session.LastPlaybackCheckIn < _staleCheckIn;
 
     private static bool IsPlayingVideo(SessionInfo session) =>
         session.NowPlayingItem is { MediaType: MediaType.Video }
@@ -456,7 +456,7 @@ public sealed partial class TimeKeeper : BackgroundService
         return Math.Max(0, (runtime.Value - position.Value) / (double)TimeSpan.TicksPerSecond);
     }
 
-    private static string Minutes(double seconds)
+    internal static string Minutes(double seconds)
     {
         var minutes = (int)Math.Ceiling(seconds / 60);
         return minutes == 1 ? "1 minute" : string.Create(CultureInfo.InvariantCulture, $"{minutes} minutes");
