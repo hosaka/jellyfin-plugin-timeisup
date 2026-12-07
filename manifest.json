@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.3.0.0",
+        "changelog": "### Added\n- Shared devices: on a device picked in the settings, everyone without a limit is signed out as soon as someone with a limit uses it, so switching to their profile there needs their password or Quick Connect. They can also be signed out every day at a set hour (04:00 by default) or after some idle minutes (off by default)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://code.hosaka.cc/hosaka/jellyfin-plugin-timeisup/releases/download/v0.3.0/time-is-up_0.3.0.0.zip",
+        "checksum": "6272adffef377995eb854918eba2e635",
+        "timestamp": "2026-12-07T16:47:13Z"
+      },
+      {
         "version": "0.2.0.0",
         "changelog": "### Added\n- A new option for when time runs out, now the default for new installs: what is playing finishes if it ends within the grace limit, and anything longer, like a film, stops right away\n### Changed\n- The server log says which video was allowed to finish when time ran out, and why playback was stopped or refused",
         "targetAbi": "12.4.0.0",
