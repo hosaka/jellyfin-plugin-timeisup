@@ -14,6 +14,7 @@ Built for Jellyfin 12.4 (.NET 10).
 - **Warning** a set number of minutes before time runs out.
 - **When time runs out**: stop right away, let the current video finish, let it finish up to a grace limit, or (the default) let it finish only if it ends within the grace limit (10 minutes): the rest of an episode plays out, a film stops right away. A "Time is up after this one" message gives a heads-up.
 - **New playback is refused** until the next day. The server answers "not allowed", so nothing starts playing.
+- **Shared devices**: on a device you pick, like the living room TV, everyone without a limit is signed out once a limited user uses it, so switching to their profile needs their password or Quick Connect. They can also be signed out every day at a set hour or after some idle minutes.
 - **Time left** is shown when playback starts (optional).
 - **Extra time for today**: +10, +15, +30 or Party (no limit for the rest of the day). It expires when the new day starts.
 - **Status at a glance** for every limited user: time watched and left, extra time, and what's playing on which device. The layout works on a phone.
